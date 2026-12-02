@@ -794,6 +794,207 @@ AWGOV = Domain(
 )
 
 
+def _aither_personal_path(env_var: str, filename: str) -> Path:
+    override = (os.environ.get(env_var) or "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    aither_home = (os.environ.get("AITHER_HOME") or "").strip()
+    base = Path(aither_home).expanduser() if aither_home else Path.home() / ".aither"
+    return base / filename
+
+
+def browser_settings_path(root: Path | None = None) -> Path:
+    """Portable browser settings, bookmarks, favorites, and extensions (per USER)."""
+    return _aither_personal_path("AWSETTINGS_BROWSER_FILE", "browser.json")
+
+
+BROWSER = Domain(
+    name="browser",
+    namespace="awbrowser",
+    summary="portable browser favorites, search engines, extensions, preferences, and "
+            "bookmark catalog summary across Chrome/Edge/Brave/Vivaldi/Firefox "
+            "(cookies, sessions, passwords, history, full bookmark dumps, and local "
+            "profile paths stay home)",
+    # Full raw `bookmarks` archives can grow to thousands of URLs (tripping 32 KB
+    # preferences endpoints); they stay in local browser.json for local search and
+    # file/Strata sync, while curated `favorites` and `bookmarks_summary` travel here.
+    synced_keys=frozenset({
+        "version", "default_browser", "favorites", "bookmarks_summary",
+        "search_engines", "extensions", "preferences",
+    }),
+    secret_keys=frozenset({
+        "cookies", "sessions", "passwords", "logins", "credentials",
+        "tokens", "auth", "sync_token", "autofill_cards", "credit_cards",
+        "history", "local_storage", "oauth_creds",
+    }),
+    home_subkeys={
+        "preferences": frozenset({
+            "profile_path", "download_dir", "user_data_dir", "executable_path",
+        }),
+    },
+    union_arrays=(("extensions",),),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=browser_settings_path,
+    hookable=False,
+)
+
+
+def rolodex_path(root: Path | None = None) -> Path:
+    """Personal cross-device contact rolodex (per USER)."""
+    return _aither_personal_path("AWSETTINGS_ROLODEX_FILE", "rolodex.json")
+
+
+ROLODEX = Domain(
+    name="rolodex",
+    namespace="awrolodex",
+    summary="personal cross-device rolodex: contacts, emails, phones, handles, orgs, "
+            "tags, and groups (imported from vCard / Proton Contacts / CLI; credentials "
+            "and secrets stay home)",
+    synced_keys=frozenset({"version", "contacts", "groups"}),
+    secret_keys=frozenset({
+        "passwords", "passphrases", "tokens", "secrets", "credentials",
+        "api_keys", "private_keys", "recovery_codes", "ssn", "tax_id",
+    }),
+    home_subkeys={},
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=rolodex_path,
+    hookable=False,
+)
+
+
+def proton_config_path(root: Path | None = None) -> Path:
+    """Portable Proton suite configuration and sync pointers (per USER)."""
+    return _aither_personal_path("AWSETTINGS_PROTON_FILE", "proton.json")
+
+
+PROTON = Domain(
+    name="proton",
+    namespace="awproton",
+    summary="portable Proton suite settings and sync pointers (Mail, Drive, Pass, "
+            "Calendar, Meet, Authenticator, VPN -- never passwords, Bridge creds, "
+            "PGP private keys, recovery phrases, or TOTP seeds)",
+    synced_keys=frozenset({
+        "version", "apps", "accounts", "mail", "drive",
+        "pass_sync", "calendar", "vpn",
+    }),
+    secret_keys=frozenset({
+        "password", "passwords", "bridge_password", "bridge_creds",
+        "mailbox_password", "private_key", "pgp_private_key",
+        "recovery_phrase", "totp_secret", "totp_uri", "tokens",
+        "session", "cookies", "auth", "credentials", "export_json",
+    }),
+    home_subkeys={
+        "drive": frozenset({"local_root", "rclone_config_path"}),
+        "mail": frozenset({"bridge_host", "bridge_port", "cert_path"}),
+        "pass_sync": frozenset({"export_path", "local_cache_dir"}),
+    },
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=proton_config_path,
+    hookable=False,
+)
+
+
+def notes_manifest_path(root: Path | None = None) -> Path:
+    """Portable notes & knowledge-base manifest + pinned notes (per USER)."""
+    return _aither_personal_path("AWSETTINGS_NOTES_FILE", "notes.json")
+
+
+NOTES = Domain(
+    name="notes",
+    namespace="awnotes",
+    summary="portable notes manifest across Obsidian vaults, awbrain wikis, and "
+            "Strata notepad plus pinned notes (machine-local vault paths and "
+            "credentials stay home)",
+    # `local_paths` is deliberately absent from synced_keys: local filesystem paths
+    # belong to one machine and are refused on arrival by strict_inbound.
+    synced_keys=frozenset({
+        "version", "default_backend", "vaults", "pinned_notes",
+        "tags", "strata_sync",
+    }),
+    secret_keys=frozenset({
+        "passwords", "tokens", "api_key", "secret", "private_key",
+        "credentials", "passphrase", "encryption_key",
+    }),
+    home_subkeys={
+        "strata_sync": frozenset({"endpoint", "token_file"}),
+    },
+    union_arrays=(("tags",),),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=notes_manifest_path,
+    hookable=False,
+)
+
+
+def files_manifest_path(root: Path | None = None) -> Path:
+    """Portable cross-device synced folders and sealed bundle manifest (per USER)."""
+    return _aither_personal_path("AWSETTINGS_FILES_FILE", "files.json")
+
+
+FILES = Domain(
+    name="files",
+    namespace="awfiles",
+    summary="cross-device synced folder roots, ignore rules, and awshare bundle "
+            "pointers (machine-local mount paths and credentials stay home)",
+    # `local_mounts` stays home by omission + strict_inbound.
+    synced_keys=frozenset({
+        "version", "sync_roots", "ignore_patterns",
+        "pinned_bundles", "providers",
+    }),
+    secret_keys=frozenset({
+        "tokens", "credentials", "api_key", "password",
+        "secret", "rclone_config", "private_key",
+    }),
+    home_subkeys={},
+    union_arrays=(("ignore_patterns",),),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=files_manifest_path,
+    hookable=False,
+)
+
+
+def vault_manifest_path(root: Path | None = None) -> Path:
+    """Non-secret pointer manifest for the encrypted personal credential vault (per USER)."""
+    return _aither_personal_path("AWSETTINGS_VAULT_FILE", "vault.json")
+
+
+VAULT = Domain(
+    name="vault",
+    namespace="awvault",
+    summary="non-secret pointer manifest for the encrypted personal vault "
+            "(hybrid UserLockbox/E2EE scope, sources, autofill surfaces, and "
+            "domain index -- usernames, passwords, TOTP, and keys NEVER travel here)",
+    synced_keys=frozenset({
+        "version", "provider", "lockbox_scope", "cipher",
+        "signer", "sources", "autofill_surfaces", "item_index",
+    }),
+    secret_keys=frozenset({
+        "password", "passwords", "username", "usernames", "totp",
+        "totp_uri", "totp_secret", "secret", "secrets", "private_key",
+        "master_key", "passphrase", "recovery_codes", "credit_cards",
+        "cvv", "pin", "tokens", "cookies", "credentials", "export_json",
+    }),
+    home_subkeys={},
+    union_arrays=(("sources",), ("autofill_surfaces",)),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=vault_manifest_path,
+    hookable=False,
+)
+
+
 #: Env override for the local custom-domains registry file (never synced).
 CUSTOM_DOMAINS_FILE_ENV = "AWSETTINGS_DOMAINS_FILE"
 
@@ -829,6 +1030,12 @@ def builtin_domains() -> dict[str, Domain]:
         "antigravity": ANTIGRAVITY,
         "awrise": AWRISE,
         "awgov": AWGOV,
+        "browser": BROWSER,
+        "rolodex": ROLODEX,
+        "proton": PROTON,
+        "notes": NOTES,
+        "files": FILES,
+        "vault": VAULT,
         "desk": DESK,
         "mods": MODS,
         "memory": MEMORY,

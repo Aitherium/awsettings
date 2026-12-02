@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, network, preset
+from . import __version__, network, personal, preset
 from .backends import CouldNotJudgeError as BackendsCouldNotJudgeError
 from .backends import ProbeVerdict as BackendProbeVerdict
 from .backends import discover as discover_backends
@@ -1185,6 +1185,7 @@ def self_test() -> int:
                 os.environ["AWSETTINGS_DOMAINS_FILE"] = prev_custom
 
     problems.extend("network: " + p for p in network.self_test())
+    problems.extend("personal: " + p for p in personal.self_test())
 
     if problems:
         print("SELF-TEST FAILED:")
@@ -1350,6 +1351,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="ignore the 15-minute probe cache and ask the endpoint again")
     p = sub.add_parser("network", help="wired NIC power saving off + gateway latency probe")
     network.add_arguments(p)
+    p = sub.add_parser("personal", help="capture, manage, and sync browser/favorites, rolodex, proton, notes, files, and vault pointers")
+    personal.add_arguments(p)
     p = sub.add_parser("backends")
     p.add_argument("--json", action="store_true",
                    help="machine-readable roster, for a picker in another surface")
@@ -1399,6 +1402,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_preflight(args)
         if args.cmd == "network":
             return network.cmd_network(args)
+        if args.cmd == "personal":
+            return personal.cmd_personal(args)
     except UntrustedProfileError as exc:
         # A profile that cannot be proven yours is REFUSED, and the settings
         # are not applied. This is the one failure that must never be quiet.
