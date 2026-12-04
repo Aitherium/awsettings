@@ -645,6 +645,43 @@ WORKTREES = Domain(
 )
 
 
+def hygiene_path(root: Path | None = None) -> Path:
+    """Host disk hygiene policy file. ``root`` is ignored: per USER.
+    ``AW_HYGIENE_SETTINGS`` is the same override ``adk.harnesses.host_hygiene`` reads."""
+    override = (os.environ.get("AW_HYGIENE_SETTINGS") or "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    return Path.home() / ".aither" / "hygiene.json"
+
+
+HYGIENE = Domain(
+    name="hygiene",
+    namespace="awhygiene",
+    summary="autonomous host disk hygiene: Buildah orphan age, dangling prune age, "
+            "rollback tag retention, and disk warn/critical thresholds",
+    # Only portable policy thresholds travel. Machine-local mount paths, cache paths,
+    # or shell commands are deliberately absent and rejected by strict_inbound.
+    synced_keys=frozenset({
+        "enabled",
+        "warn_pct",
+        "critical_pct",
+        "orphan_buildah_hours",
+        "prune_dangling_hours",
+        "keep_rollbacks",
+        "clean_veil_staging",
+        "worktree_prune",
+    }),
+    secret_keys=frozenset(),
+    home_subkeys={},
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=False,
+    strict_inbound=True,
+    locate=hygiene_path,
+    hookable=False,
+)
+
+
 def network_intent_path(root: Path | None = None) -> Path:
     """The network intent file. ``root`` is ignored: a NIC belongs to the MACHINE.
     ``AWSETTINGS_NETWORK_FILE`` overrides it (tests, a second install)."""
@@ -1043,6 +1080,7 @@ def builtin_domains() -> dict[str, Domain]:
         "aitherzero": AITHERZERO,
         "darkmatter": DARKMATTER,
         "worktrees": WORKTREES,
+        "hygiene": HYGIENE,
         "network": NETWORK,
         "privacy": PRIVACY,
     }
