@@ -137,6 +137,23 @@ def _profile_candidates(shim_script: Path | None) -> list[Path]:
     if shim_script is not None:
         out.append(shim_script.parent / "profiles.json")
     out.append(Path.home() / ".aither" / "claude-backend" / "profiles.json")
+    # WSL2 bridge: discover the Windows owner's profile file + monorepo canonical profiles.json
+    if os.name != "nt":
+        for users_root in (Path("/var/mnt/c/Users"), Path("/mnt/c/Users")):
+            if users_root.is_dir():
+                try:
+                    for child in sorted(users_root.iterdir()):
+                        cand = child / ".aither" / "claude-backend" / "profiles.json"
+                        if cand.is_file():
+                            out.append(cand)
+                except OSError:
+                    pass
+        for repo_cand in (
+            Path("/var/mnt/c/AitherOS-Fresh/tools/claude-backend/profiles.json"),
+            Path("/mnt/c/AitherOS-Fresh/tools/claude-backend/profiles.json"),
+        ):
+            if repo_cand.is_file():
+                out.append(repo_cand)
     return out
 
 
