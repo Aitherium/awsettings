@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from awsettings import preset as pre
 from awsettings.cli import main
 

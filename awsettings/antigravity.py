@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-from datetime import datetime, timedelta, timezone
 import json
 import os
 import subprocess
@@ -36,6 +35,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -215,15 +215,15 @@ def _broadcast_win_env_change() -> None:
     if sys.platform != "win32":
         return
     try:
-        HWND_BROADCAST = 0xFFFF
-        WM_SETTINGCHANGE = 0x001A
-        SMTO_ABORTIFHUNG = 0x0002
+        hwnd_broadcast = 0xFFFF
+        wm_settingchange = 0x001A
+        smto_abortifhung = 0x0002
         ctypes.windll.user32.SendMessageTimeoutW(
-            HWND_BROADCAST,
-            WM_SETTINGCHANGE,
+            hwnd_broadcast,
+            wm_settingchange,
             0,
             "Environment",
-            SMTO_ABORTIFHUNG,
+            smto_abortifhung,
             2000,
             None,
         )

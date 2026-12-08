@@ -10,6 +10,6 @@ and every one of them looks correct.
     awsettings push
     awsettings hook install
 """
-__version__ = "0.3.15"
+__version__ = "1.0.0"
 
 __all__ = ["__version__"]
