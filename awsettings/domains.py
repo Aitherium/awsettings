@@ -336,6 +336,77 @@ MODS = Domain(
 )
 
 
+def opencopilot_path(root: Path | None = None) -> Path:
+    """OpenCopilot Dev Env Pack settings (``~/.aither/opencopilot.json``)."""
+    override = os.environ.get("AWSETTINGS_OPENCOPILOT_FILE")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".aither" / "opencopilot.json"
+
+
+OPENCOPILOT = Domain(
+    name="opencopilot",
+    namespace="opencopilot",
+    summary="OpenCopilot Dev Env Pack settings: Fusion preset, flagship local model "
+            "(aitherzeal-35b), per-task USD cap, enabled coding harnesses, and openAW MCP URL",
+    synced_keys=frozenset({
+        "version",
+        "preset",
+        "default_model",
+        "per_task_cap_usd",
+        "openaw_mcp_url",
+        "enabled_clients",
+    }),
+    secret_keys=frozenset({"api_key", "byok_keys", "openrouter_api_key", "token"}),
+    home_subkeys={
+        "local": frozenset({"router_url", "awsh_url", "aitherzeal_url", "api_key", "token"}),
+    },
+    union_arrays=("enabled_clients",),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=opencopilot_path,
+    hookable=False,
+)
+
+
+def office_path(root: Path | None = None) -> Path:
+    """Proactive A2A Office settings (``~/.aither/office.json``)."""
+    override = os.environ.get("AWSETTINGS_OFFICE_FILE")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".aither" / "office.json"
+
+
+OFFICE = Domain(
+    name="office",
+    namespace="office",
+    summary="Universal Proactive A2A Office roster settings: enabled flag, active spirits "
+            "(lyra/atlas/demiurge/ignis/athena/vera/aither), local $0 models, and audit gates",
+    synced_keys=frozenset({
+        "version",
+        "enabled",
+        "roster",
+        "scout_model",
+        "local_model",
+        "architect_model",
+        "max_lyra_dispatches",
+        "max_atlas_nudges",
+        "auto_audit_final_reply",
+    }),
+    secret_keys=frozenset({"api_key", "token"}),
+    home_subkeys={
+        "local": frozenset({"live_log_path", "api_key", "token"}),
+    },
+    union_arrays=("roster",),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=office_path,
+    hookable=False,
+)
+
+
 def darkmatter_brain_path(root: Path | None = None) -> Path:
     """Darkmatter's brain file: which model each AI role uses. ``root`` is ignored: it is per USER.
 
@@ -1032,6 +1103,84 @@ VAULT = Domain(
 )
 
 
+def discord_openaw_mirror_path(root: Path | None = None) -> Path:
+    """Opt-in Discord -> openAW.org guild/channel mirror map (per workspace/host)."""
+    override = (os.getenv("AWDISCORD_OPENAW_MIRROR_MAP") or "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    return _aither_personal_path("AWSETTINGS_DISCORD_OPENAW_MIRROR_FILE", "discord_openaw_mirror.json")
+
+
+DISCORD_OPENAW_MIRROR = Domain(
+    name="discord_openaw_mirror",
+    namespace="awdiscord_openaw_mirror",
+    summary="opt-in Discord guild->workspace slug map and allowlisted channels for "
+            "live openAW.org knowledge mirroring (platform keys NEVER travel here)",
+    synced_keys=frozenset({
+        "version", "enabled", "endpoint", "rate_limit", "guilds",
+    }),
+    secret_keys=frozenset({
+        "platform_key", "platform_key_file", "api_key", "apiKey",
+        "token", "tokens", "secret", "secrets", "credentials",
+        "auth", "bearer_file", "X-Aither-Platform-Key",
+    }),
+    home_subkeys={},
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=discord_openaw_mirror_path,
+    hookable=False,
+)
+
+
+def microsec_path(root: Path | None = None) -> Path:
+    """Resolve ``~/.aither/microsec.json`` (or ``$AWSETTINGS_MICROSEC_FILE``)."""
+    from .microsec import microsec_config_path
+    return microsec_config_path(root)
+
+
+MICROSEC = Domain(
+    name="microsec",
+    namespace="awmicrosec",
+    summary="multi-tenant Autonomous MicroSec SOC policy settings "
+            "(syncs with AitherThreatFeed /api/v1/microsec/tenants/{tid}/policy; "
+            "threat_feed_url and credentials stay home)",
+    synced_keys=frozenset({
+        "version",
+        "enabled",
+        "mode",
+        "auto_deploy",
+        "cadence_hours",
+        "require_approval_for_prod",
+        "llm_tier_policy",
+        "tenant_id",
+    }),
+    secret_keys=frozenset({
+        "token",
+        "tokens",
+        "api_key",
+        "apiKey",
+        "secret",
+        "secrets",
+        "password",
+        "private_key",
+        "signing_key",
+        "bearer_token",
+        "threat_feed_token",
+        "credentials",
+        "auth",
+    }),
+    home_subkeys={},
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=microsec_path,
+    hookable=False,
+)
+
+
 #: Env override for the local custom-domains registry file (never synced).
 CUSTOM_DOMAINS_FILE_ENV = "AWSETTINGS_DOMAINS_FILE"
 
@@ -1075,6 +1224,8 @@ def builtin_domains() -> dict[str, Domain]:
         "vault": VAULT,
         "desk": DESK,
         "mods": MODS,
+        "opencopilot": OPENCOPILOT,
+        "office": OFFICE,
         "memory": MEMORY,
         "companions": COMPANIONS,
         "aitherzero": AITHERZERO,
@@ -1083,6 +1234,8 @@ def builtin_domains() -> dict[str, Domain]:
         "hygiene": HYGIENE,
         "network": NETWORK,
         "privacy": PRIVACY,
+        "discord_openaw_mirror": DISCORD_OPENAW_MIRROR,
+        "microsec": MICROSEC,
     }
 
 

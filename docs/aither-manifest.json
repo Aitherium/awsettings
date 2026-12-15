@@ -15,17 +15,18 @@
     "awm",
     "awseal",
     "awshare",
+    "awresume",
     "awdesk"
   ],
   "includes": [],
   "metrics": {
     "files": {
-      "value": 66,
-      "as_of": "2026-12-08T05:30:22-08:00"
+      "value": 59,
+      "as_of": "2026-11-23T17:09:40Z"
     },
     "tests": {
-      "value": 26,
-      "as_of": "2026-12-08T05:30:22-08:00"
+      "value": 21,
+      "as_of": "2026-11-23T17:09:40Z"
     }
   }
 }

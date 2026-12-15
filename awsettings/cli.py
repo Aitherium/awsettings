@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, network, personal, preset
+from . import __version__, microsec, network, personal, preset
 from .backends import CouldNotJudgeError as BackendsCouldNotJudgeError
 from .backends import ProbeVerdict as BackendProbeVerdict
 from .backends import discover as discover_backends
@@ -719,8 +719,64 @@ def _split_path(dotted: str) -> list[str]:
     return segs
 
 
+def _is_microsec_key(path: str, domain_name: str) -> bool:
+    p = (path or "").strip()
+    return domain_name == "microsec" or p == "microsec" or p.startswith("microsec.")
+
+
+def cmd_list(args) -> int:
+    """List settings keys and effective values (including first-class ``microsec.*``)."""
+    sync_remote = not getattr(args, "no_remote", False)
+    dom = _dom(args)
+    rows: list[dict] = []
+
+    ms_rows, ms_meta = microsec.list_microsec_entries(sync_remote=sync_remote)
+    if dom.name == "microsec":
+        rows.extend(ms_rows)
+    else:
+        rows.extend(ms_rows)
+        if not dom.opaque:
+            target = dom.locate(_root(args))
+            if target.is_file():
+                try:
+                    data = read_json(target)
+                except CouldNotRunError:
+                    data = {}
+                for k in sorted(data):
+                    if k in dom.secret_keys:
+                        continue
+                    rows.append({
+                        "key": f"{dom.name}.{k}" if dom.name != "claude" else k,
+                        "domain": dom.name,
+                        "value": data[k],
+                    })
+
+    if getattr(args, "json", False):
+        print(json.dumps({"entries": rows, "microsec": ms_meta}, indent=2, ensure_ascii=False))
+        return 0
+
+    for row in rows:
+        val_str = json.dumps(row["value"], ensure_ascii=False)
+        print(f"{row['key']} = {val_str}")
+    return 0
+
+
 def cmd_get(args) -> int:
     dom = _dom(args)
+    if _is_microsec_key(args.path, dom.name):
+        sync_remote = not getattr(args, "no_remote", False)
+        raw_path = (args.path or "").strip()
+        if not raw_path or raw_path == "microsec":
+            eff, _meta = microsec.load_microsec_settings(sync_remote=sync_remote)
+            print(json.dumps(eff, indent=2, ensure_ascii=False))
+            return 0
+        try:
+            val, _meta = microsec.get_microsec_setting(raw_path, sync_remote=sync_remote)
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        print(json.dumps(val, indent=2, ensure_ascii=False))
+        return 0
     if dom.opaque:
         from .hostfile import cmd_get as opaque_get
         return _opaque(args, dom, opaque_get)
@@ -745,6 +801,23 @@ def cmd_set(args) -> int:
     load -- this does not second-guess a schema it does not own.
     """
     dom = _dom(args)
+    if _is_microsec_key(args.path, dom.name):
+        try:
+            parsed_val = json.loads(args.value)
+        except json.JSONDecodeError:
+            parsed_val = args.value
+        sync_remote = not getattr(args, "no_remote", False)
+        try:
+            res = microsec.set_microsec_setting(
+                args.path, parsed_val, sync_remote=sync_remote
+            )
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        if not args.quiet:
+            sync_note = " (synced to threat feed)" if res["remote_synced"] else " (saved locally)"
+            print(f"set {res['key']} = {json.dumps(res['value'])} in {res['path']}{sync_note}")
+        return 0
     if dom.opaque:
         print(f"REFUSED: the {dom.name!r} file is opaque PowerShell data; edit "
               f"{dom.locate(_root(args))} itself, then `awsettings --domain {dom.name} push`")
@@ -1301,12 +1374,20 @@ def main(argv: list[str] | None = None) -> int:
                         help="overwrite an existing custom domain of the same name")
     p_drm = dsub.add_parser("remove", help="remove a user-defined custom domain")
     p_drm.add_argument("name", help="custom domain name to remove")
+    p = sub.add_parser("list", help="list effective settings keys and values (including microsec.*)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--no-remote", action="store_true",
+                   help="skip live remote policy fetch (read local config + defaults only)")
     p = sub.add_parser("get")
     p.add_argument("path", nargs="?", default="",
-                   help='dotted key path, e.g. voice.volume or actors."mcp:speak".volume')
+                   help='dotted key path, e.g. microsec.mode or voice.volume')
+    p.add_argument("--no-remote", action="store_true",
+                   help="skip live remote policy fetch for microsec.* keys")
     p = sub.add_parser("set")
-    p.add_argument("path", help="dotted key path")
-    p.add_argument("value", help="a JSON value: 0.4, true, \"nova\", null")
+    p.add_argument("path", help="dotted key path, e.g. microsec.mode")
+    p.add_argument("value", help="a JSON value: 0.4, true, \"enforce\", null")
+    p.add_argument("--no-remote", action="store_true",
+                   help="persist locally without pushing to remote microsec policy endpoint")
     p = sub.add_parser("pull")
     p.add_argument("--all", dest="all_domains", action="store_true",
                    help="pull every non-opaque user domain in one pass")
@@ -1388,6 +1469,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_enroll(args)
         if args.cmd == "domains":
             return cmd_domains(args)
+        if args.cmd == "list":
+            return cmd_list(args)
         if args.cmd == "get":
             return cmd_get(args)
         if args.cmd == "set":

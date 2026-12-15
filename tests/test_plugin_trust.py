@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 
 import pytest
+
 from awsettings import core
 from awsettings.cli import main
 from awsettings.core import merge, redact, strip_userinfo

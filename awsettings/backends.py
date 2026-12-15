@@ -133,9 +133,7 @@ def _profile_candidates(shim_script: Path | None) -> list[Path]:
     out: list[Path] = []
     env = os.environ.get("AWSETTINGS_BACKEND_PROFILES")
     if env:
-        # An explicit override is authoritative: never fall through to host/WSL
-        # profiles if the caller pointed at a specific (possibly broken) file.
-        return [Path(env)]
+        out.append(Path(env))
     if shim_script is not None:
         out.append(shim_script.parent / "profiles.json")
     out.append(Path.home() / ".aither" / "claude-backend" / "profiles.json")
