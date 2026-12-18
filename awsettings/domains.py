@@ -410,8 +410,9 @@ OFFICE = Domain(
 def darkmatter_brain_path(root: Path | None = None) -> Path:
     """Darkmatter's brain file: which model each AI role uses. ``root`` is ignored: it is per USER.
 
-    The game reads the same path (``DM_BRAIN_FILE`` overrides it there, ``AWSETTINGS_DARKMATTER_FILE`` here),
-    so a test or a second install can point both at one file.
+    The game reads the same path (``DM_BRAIN_FILE`` overrides it there,
+    ``AWSETTINGS_DARKMATTER_FILE`` here), so a test or a second install can
+    point both at one file.
     """
     for var in ("AWSETTINGS_DARKMATTER_FILE", "DM_BRAIN_FILE"):
         override = (os.environ.get(var) or "").strip()
@@ -425,13 +426,13 @@ DARKMATTER = Domain(
     namespace="awdarkmatter",
     summary="Darkmatter's brain.json: which model each AI role uses (the orchestrator brain, its "
             "perception and reasoning tools) and the tools' time budgets",
-    # `roles` names MODELS, never hosts: {"gm": {"model": "aither-orchestrator"}, "perception": {...}}.
-    # `brain` is the tool budgets (soft budget, perceive / deliberate deadlines) -- preferences, no paths.
+    # `roles` names MODELS, never hosts: {"gm": {"model": "aither-orchestrator"}, ...}.
+    # `brain` is tool budgets (soft budget, perceive/deliberate deadlines) -- preferences, no paths.
     synced_keys=frozenset({"version", "roles", "brain"}),
     secret_keys=frozenset(),
-    # `endpoint` is deliberately absent from synced_keys: it holds ONE machine's scheduler URL and CA-file
-    # path. With strict_inbound an arriving `endpoint` is refused too, so a profile can never re-point a
-    # machine's game -- and every prompt it sends -- at a server of the profile's choosing.
+    # `endpoint` is deliberately absent from synced_keys: it holds ONE machine's scheduler URL
+    # and CA-file path. With strict_inbound an arriving `endpoint` is refused too, so a profile
+    # can never re-point a machine's game -- and every prompt it sends -- at a foreign server.
     home_subkeys={},
     union_arrays=(),
     one_way=frozenset(),
@@ -811,7 +812,8 @@ ANTIGRAVITY = Domain(
     name="antigravity",
     namespace="antigravity_user",
     summary="Google Antigravity portable user settings and plugin toggles "
-            "(machine-local hostnames, credentials, ephemeral scratch grants, and sidecar project ids stay home)",
+            "(machine-local hostnames, credentials, ephemeral scratch grants, and "
+            "sidecar project ids stay home)",
     synced_keys=frozenset({"plugins", "userSettings"}),
     secret_keys=frozenset({"oauth_creds", "tokens", "apiKey", "auth"}),
     home_subkeys={
@@ -977,24 +979,34 @@ ROLODEX = Domain(
 
 
 def proton_config_path(root: Path | None = None) -> Path:
-    """Portable Proton suite configuration and sync pointers (per USER)."""
-    return _aither_personal_path("AWSETTINGS_PROTON_FILE", "proton.json")
+    """Portable Proton suite, Pass, Drive escrow, and Lumo settings (per USER)."""
+    from .proton import proton_config_path as _proton_config_path
+    return _proton_config_path(root)
 
 
 PROTON = Domain(
     name="proton",
     namespace="awproton",
-    summary="portable Proton suite settings and sync pointers (Mail, Drive, Pass, "
-            "Calendar, Meet, Authenticator, VPN -- never passwords, Bridge creds, "
-            "PGP private keys, recovery phrases, or TOTP seeds)",
+    summary="portable Proton suite, Pass vault separation, Drive escrow, and Lumo API "
+            "settings (drive_credentials_store, passwords, PATs, Bridge creds, PGP "
+            "private keys, recovery phrases, and TOTP seeds always stay home)",
+    # `drive_credentials_store` is deliberately absent: it is OS/machine-local
+    # ("pass" on Linux headless vs "keychain" on macOS/Windows) and stays home
+    # in both directions via strict_inbound.
     synced_keys=frozenset({
         "version", "apps", "accounts", "mail", "drive",
         "pass_sync", "calendar", "vpn",
+        "mirror_vault", "breakglass_vault", "escrow_dir",
+        "pat_rotation_days", "rke004_enabled", "sk004_enabled",
+        "lumo_enabled", "lumo_default_model", "lumo_base_url",
     }),
     secret_keys=frozenset({
         "password", "passwords", "bridge_password", "bridge_creds",
         "mailbox_password", "private_key", "pgp_private_key",
         "recovery_phrase", "totp_secret", "totp_uri", "tokens",
+        "token", "pat", "pat_token", "agent_token", "mirror_token",
+        "api_key", "apiKey", "lumo_api_key", "secret", "secrets",
+        "passphrase", "encryption_key",
         "session", "cookies", "auth", "credentials", "export_json",
     }),
     home_subkeys={
@@ -1109,7 +1121,9 @@ def discord_openaw_mirror_path(root: Path | None = None) -> Path:
     override = (os.getenv("AWDISCORD_OPENAW_MIRROR_MAP") or "").strip()
     if override:
         return Path(override).expanduser().resolve()
-    return _aither_personal_path("AWSETTINGS_DISCORD_OPENAW_MIRROR_FILE", "discord_openaw_mirror.json")
+    return _aither_personal_path(
+        "AWSETTINGS_DISCORD_OPENAW_MIRROR_FILE", "discord_openaw_mirror.json"
+    )
 
 
 DISCORD_OPENAW_MIRROR = Domain(
@@ -1409,7 +1423,9 @@ def _normalise_custom_spec(
         )
     synced_list = [k for k in raw_synced if k not in secret_keys]
     if not synced_list:
-        raise ValueError(f"custom domain {key!r} requires at least one non-secret synced_keys entry")
+        raise ValueError(
+            f"custom domain {key!r} requires at least one non-secret synced_keys entry"
+        )
     synced_keys = frozenset(synced_list)
 
     home_subkeys = _parse_home_subkeys(spec.get("home_subkeys"))

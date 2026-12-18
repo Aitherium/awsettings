@@ -13,6 +13,8 @@
     awsettings preflight <profile>    can a session launch on this one? 0 yes 1 no 2 unsure
     awsettings network check          wired NIC power saving + gateway ping: 0 ok 1 drift 2 unsure
     awsettings network apply          turn wired NIC power saving off (one UAC / sudo prompt)
+    awsettings proton status          Proton Pass / Drive escrow / Lumo settings and live probes
+    awsettings proton doctor          Proton Pass / Drive / PAT expiry / SoD health checks
     awsettings --self-test
 
 Exit **0** did the thing · **1** a rule refused it · **2** could not judge — the
@@ -30,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, microsec, network, personal, preset, world_model
+from . import __version__, microsec, network, personal, preset, proton, world_model
 from .backends import CouldNotJudgeError as BackendsCouldNotJudgeError
 from .backends import ProbeVerdict as BackendProbeVerdict
 from .backends import discover as discover_backends
@@ -673,7 +675,8 @@ def cmd_domains(args) -> int:
             print(f"REFUSED: no custom domain named {args.name!r}")
             return 1
         if not args.quiet:
-            print(f"removed custom domain {args.name.strip().lower()!r} from {custom_domains_path()}")
+            name_norm = args.name.strip().lower()
+            print(f"removed custom domain {name_norm!r} from {custom_domains_path()}")
         return 0
 
     rows = []
@@ -729,8 +732,13 @@ def _is_world_model_key(path: str, domain_name: str) -> bool:
     return domain_name == "world_model" or p == "world_model" or p.startswith("world_model.")
 
 
+def _is_proton_key(path: str, domain_name: str) -> bool:
+    p = (path or "").strip()
+    return domain_name == "proton" or p == "proton" or p.startswith("proton.")
+
+
 def cmd_list(args) -> int:
-    """List settings keys and effective values (including ``microsec.*`` & ``world_model.*``)."""
+    """List settings keys and effective values (including microsec, world_model & proton)."""
     sync_remote = not getattr(args, "no_remote", False)
     dom = _dom(args)
     rows: list[dict] = []
@@ -744,6 +752,21 @@ def cmd_list(args) -> int:
         if getattr(args, "json", False):
             out = json.dumps(
                 {"entries": rows, "world_model": wm_meta},
+                indent=2,
+                ensure_ascii=False,
+            )
+            print(out)
+            return 0
+        for row in rows:
+            val_str = json.dumps(row["value"], ensure_ascii=False)
+            print(f"{row['key']} = {val_str}")
+        return 0
+    elif dom.name == "proton":
+        p_rows, p_meta = proton.list_proton_entries(root=_root(args))
+        rows.extend(p_rows)
+        if getattr(args, "json", False):
+            out = json.dumps(
+                {"entries": rows, "proton": p_meta},
                 indent=2,
                 ensure_ascii=False,
             )
@@ -810,6 +833,19 @@ def cmd_get(args) -> int:
             return 1
         print(json.dumps(val, indent=2, ensure_ascii=False))
         return 0
+    if _is_proton_key(args.path, dom.name):
+        raw_path = (args.path or "").strip()
+        if not raw_path or raw_path == "proton":
+            eff, _meta = proton.load_proton_settings(root=_root(args))
+            print(json.dumps(eff, indent=2, ensure_ascii=False))
+            return 0
+        try:
+            val, _meta = proton.get_proton_setting(raw_path, root=_root(args))
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        print(json.dumps(val, indent=2, ensure_ascii=False))
+        return 0
     if dom.opaque:
         from .hostfile import cmd_get as opaque_get
         return _opaque(args, dom, opaque_get)
@@ -858,6 +894,19 @@ def cmd_set(args) -> int:
             parsed_val = args.value
         try:
             res = world_model.set_world_model_setting(args.path, parsed_val, root=_root(args))
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        if not args.quiet:
+            print(f"set {res['key']} = {json.dumps(res['value'])} in {res['path']}")
+        return 0
+    if _is_proton_key(args.path, dom.name):
+        try:
+            parsed_val = json.loads(args.value)
+        except json.JSONDecodeError:
+            parsed_val = args.value
+        try:
+            res = proton.set_proton_setting(args.path, parsed_val, root=_root(args))
         except ValueError as exc:
             print(f"REFUSED: {exc}")
             return 1
@@ -1268,7 +1317,9 @@ def self_test() -> int:
             except ValueError:
                 secret_refused = True
             if not secret_refused:
-                problems.append("custom domain was allowed to put floor secret 'token' in synced_keys")
+                problems.append(
+                    "custom domain was allowed to put floor secret 'token' in synced_keys"
+                )
 
             save_custom_domain("mytool", {
                 "path": str(Path(td) / "m.json"),
@@ -1279,7 +1330,9 @@ def self_test() -> int:
             })
             cdom = get_domain("mytool")
             if not cdom.strict_inbound or cdom.hookable or cdom.namespace != "custom_mytool":
-                problems.append("custom domain violated strict_inbound/hookable/namespace invariant")
+                problems.append(
+                    "custom domain violated strict_inbound/hookable/namespace invariant"
+                )
             c_here = {"theme": "dark", "token": "sk-secret",
                       "rules": {"allow": ["a"], "deny": ["d1"]}}
             c_sent = redact(c_here, domain=cdom)
@@ -1305,6 +1358,7 @@ def self_test() -> int:
 
     problems.extend("network: " + p for p in network.self_test())
     problems.extend("personal: " + p for p in personal.self_test())
+    problems.extend("proton: " + p for p in proton.self_test())
 
     if problems:
         print("SELF-TEST FAILED:")
@@ -1420,7 +1474,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="overwrite an existing custom domain of the same name")
     p_drm = dsub.add_parser("remove", help="remove a user-defined custom domain")
     p_drm.add_argument("name", help="custom domain name to remove")
-    p = sub.add_parser("list", help="list effective settings keys and values (including microsec.*)")
+    p = sub.add_parser(
+        "list", help="list effective settings keys and values (including microsec.*)"
+    )
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-remote", action="store_true",
                    help="skip live remote policy fetch (read local config + defaults only)")
@@ -1478,8 +1534,17 @@ def main(argv: list[str] | None = None) -> int:
                    help="ignore the 15-minute probe cache and ask the endpoint again")
     p = sub.add_parser("network", help="wired NIC power saving off + gateway latency probe")
     network.add_arguments(p)
-    p = sub.add_parser("personal", help="capture, manage, and sync browser/favorites, rolodex, proton, notes, files, and vault pointers")
+    p = sub.add_parser(
+        "personal",
+        help="capture, manage, and sync browser/favorites, rolodex, proton, notes, files, "
+             "and vault pointers",
+    )
     personal.add_arguments(p)
+    p = sub.add_parser(
+        "proton",
+        help="Proton Pass / Drive escrow / Lumo settings, live status, and doctor checks",
+    )
+    proton.add_arguments(p)
     p = sub.add_parser("backends")
     p.add_argument("--json", action="store_true",
                    help="machine-readable roster, for a picker in another surface")
@@ -1533,6 +1598,8 @@ def main(argv: list[str] | None = None) -> int:
             return network.cmd_network(args)
         if args.cmd == "personal":
             return personal.cmd_personal(args)
+        if args.cmd == "proton":
+            return proton.cmd_proton(args)
     except UntrustedProfileError as exc:
         # A profile that cannot be proven yours is REFUSED, and the settings
         # are not applied. This is the one failure that must never be quiet.
