@@ -741,6 +741,7 @@ HYGIENE = Domain(
         "keep_rollbacks",
         "clean_veil_staging",
         "worktree_prune",
+        "clean_dev_caches",
     }),
     secret_keys=frozenset(),
     home_subkeys={},

@@ -30,6 +30,7 @@ def test_hygiene_only_syncs_portable_policy_keys():
         "keep_rollbacks": 1,
         "clean_veil_staging": True,
         "worktree_prune": True,
+        "clean_dev_caches": True,
         "local_paths": ["/var/cache/veil-build-1"],
         "shell_cmd": "rm -rf /",
     }
@@ -43,6 +44,7 @@ def test_hygiene_only_syncs_portable_policy_keys():
         "keep_rollbacks",
         "clean_veil_staging",
         "worktree_prune",
+        "clean_dev_caches",
     }
     assert "local_paths" not in redacted
     assert "shell_cmd" not in redacted
