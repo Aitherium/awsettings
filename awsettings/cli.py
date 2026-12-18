@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, microsec, network, personal, preset
+from . import __version__, microsec, network, personal, preset, world_model
 from .backends import CouldNotJudgeError as BackendsCouldNotJudgeError
 from .backends import ProbeVerdict as BackendProbeVerdict
 from .backends import discover as discover_backends
@@ -724,8 +724,13 @@ def _is_microsec_key(path: str, domain_name: str) -> bool:
     return domain_name == "microsec" or p == "microsec" or p.startswith("microsec.")
 
 
+def _is_world_model_key(path: str, domain_name: str) -> bool:
+    p = (path or "").strip()
+    return domain_name == "world_model" or p == "world_model" or p.startswith("world_model.")
+
+
 def cmd_list(args) -> int:
-    """List settings keys and effective values (including first-class ``microsec.*``)."""
+    """List settings keys and effective values (including ``microsec.*`` & ``world_model.*``)."""
     sync_remote = not getattr(args, "no_remote", False)
     dom = _dom(args)
     rows: list[dict] = []
@@ -733,6 +738,21 @@ def cmd_list(args) -> int:
     ms_rows, ms_meta = microsec.list_microsec_entries(sync_remote=sync_remote)
     if dom.name == "microsec":
         rows.extend(ms_rows)
+    elif dom.name == "world_model":
+        wm_rows, wm_meta = world_model.list_world_model_entries(root=_root(args))
+        rows.extend(wm_rows)
+        if getattr(args, "json", False):
+            out = json.dumps(
+                {"entries": rows, "world_model": wm_meta},
+                indent=2,
+                ensure_ascii=False,
+            )
+            print(out)
+            return 0
+        for row in rows:
+            val_str = json.dumps(row["value"], ensure_ascii=False)
+            print(f"{row['key']} = {val_str}")
+        return 0
     else:
         rows.extend(ms_rows)
         if not dom.opaque:
@@ -772,6 +792,19 @@ def cmd_get(args) -> int:
             return 0
         try:
             val, _meta = microsec.get_microsec_setting(raw_path, sync_remote=sync_remote)
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        print(json.dumps(val, indent=2, ensure_ascii=False))
+        return 0
+    if _is_world_model_key(args.path, dom.name):
+        raw_path = (args.path or "").strip()
+        if not raw_path or raw_path == "world_model":
+            eff, _meta = world_model.load_world_model_settings(root=_root(args))
+            print(json.dumps(eff, indent=2, ensure_ascii=False))
+            return 0
+        try:
+            val, _meta = world_model.get_world_model_setting(raw_path, root=_root(args))
         except ValueError as exc:
             print(f"REFUSED: {exc}")
             return 1
@@ -817,6 +850,19 @@ def cmd_set(args) -> int:
         if not args.quiet:
             sync_note = " (synced to threat feed)" if res["remote_synced"] else " (saved locally)"
             print(f"set {res['key']} = {json.dumps(res['value'])} in {res['path']}{sync_note}")
+        return 0
+    if _is_world_model_key(args.path, dom.name):
+        try:
+            parsed_val = json.loads(args.value)
+        except json.JSONDecodeError:
+            parsed_val = args.value
+        try:
+            res = world_model.set_world_model_setting(args.path, parsed_val, root=_root(args))
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        if not args.quiet:
+            print(f"set {res['key']} = {json.dumps(res['value'])} in {res['path']}")
         return 0
     if dom.opaque:
         print(f"REFUSED: the {dom.name!r} file is opaque PowerShell data; edit "

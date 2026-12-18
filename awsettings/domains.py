@@ -1181,6 +1181,58 @@ MICROSEC = Domain(
 )
 
 
+def world_model_path(root: Path | None = None) -> Path:
+    """Resolve ``~/.aither/world-model.json`` (or ``$AWSETTINGS_WORLD_MODEL_FILE``)."""
+    from .world_model import world_model_config_path
+    return world_model_config_path(root)
+
+
+WORLD_MODEL = Domain(
+    name="world_model",
+    namespace="awworldmodel",
+    summary=(
+        "World Models v2 posture (AWWM v2 rollout modes, PreToolUse off|warn|card gate, "
+        "agent-loop observe/gate, Slumber cartridge refresh; machine-local URLs stay home)"
+    ),
+    synced_keys=frozenset({
+        "version",
+        "agent_wm_enabled",
+        "wm_pretool_mode",
+        "wm_tap_enabled",
+        "wm_cartridge_refresh_enabled",
+        "cvar_alpha",
+        "risk_threshold",
+        "surprise_threshold",
+        "num_modes",
+        "rollout_horizon",
+        "macro_stride",
+        "fast_timeout_s",
+    }),
+    secret_keys=frozenset({
+        "token",
+        "tokens",
+        "wm_token",
+        "internal_token",
+        "api_key",
+        "apiKey",
+        "secret",
+        "secrets",
+        "password",
+        "private_key",
+        "signing_key",
+        "credentials",
+        "auth",
+    }),
+    home_subkeys={},
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=world_model_path,
+    hookable=False,
+)
+
+
 #: Env override for the local custom-domains registry file (never synced).
 CUSTOM_DOMAINS_FILE_ENV = "AWSETTINGS_DOMAINS_FILE"
 
@@ -1236,6 +1288,7 @@ def builtin_domains() -> dict[str, Domain]:
         "privacy": PRIVACY,
         "discord_openaw_mirror": DISCORD_OPENAW_MIRROR,
         "microsec": MICROSEC,
+        "world_model": WORLD_MODEL,
     }
 
 

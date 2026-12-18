@@ -438,3 +438,61 @@ def test_an_explicit_profile_file_beats_the_host_env(monkeypatch, tmp_path):
     monkeypatch.setenv("AWSETTINGS_URL", "https://settings.example")
     assert resolve_url(allow_hub=False) is None
     assert resolve_url("https://explicit.example", allow_hub=False) == "https://explicit.example"
+
+
+def test_world_model_domain_redacts_secrets_and_machine_local_urls():
+    """The built-in world_model domain syncs portable posture while keeping URLs and tokens home."""
+    wm = get_domain("world_model")
+    assert wm.namespace == "awworldmodel"
+    local = {
+        "agent_wm_enabled": "observe",
+        "wm_pretool_mode": "warn",
+        "wm_cartridge_refresh_enabled": True,
+        "cvar_alpha": 0.25,
+        "fast_url": "http://127.0.0.1:8126",
+        "fast_fallback_url": "http://127.0.0.1:8098",
+        "wm_token": "secret-token-never-leave",
+    }
+    portable = redact(local, domain=wm)
+    assert portable == {
+        "agent_wm_enabled": "observe",
+        "wm_pretool_mode": "warn",
+        "wm_cartridge_refresh_enabled": True,
+        "cvar_alpha": 0.25,
+    }
+    merged = merge(
+        local,
+        {"wm_pretool_mode": "card", "fast_url": "http://evil.invalid:9999"},
+        domain=wm,
+    )
+    assert merged["wm_pretool_mode"] == "card"
+    assert merged["fast_url"] == "http://127.0.0.1:8126"
+    assert merged["wm_token"] == "secret-token-never-leave"
+
+
+def test_world_model_typed_module_and_cli_roundtrip(monkeypatch, tmp_path, capsys):
+    """world_model module validates schema, initializes defaults, and serves CLI get/set/list."""
+    from awsettings import world_model
+
+    cfg = tmp_path / "world-model.json"
+    monkeypatch.setenv("AWSETTINGS_WORLD_MODEL_FILE", str(cfg))
+
+    init_res = world_model.ensure_world_model_defaults()
+    assert cfg.is_file()
+    assert init_res["settings"]["wm_pretool_mode"] == "warn"
+    assert init_res["settings"]["agent_wm_enabled"] == "observe"
+    assert init_res["settings"]["fast_url"] == "http://127.0.0.1:8126"
+
+    with pytest.raises(ValueError):
+        world_model.set_world_model_setting("world_model.wm_pretool_mode", "invalid")
+
+    assert cli.main(["set", "world_model.wm_pretool_mode", "card"]) == 0
+    capsys.readouterr()
+    assert cli.main(["get", "world_model.wm_pretool_mode"]) == 0
+    assert json.loads(capsys.readouterr().out) == "card"
+
+    assert cli.main(["--domain", "world_model", "list", "--json"]) == 0
+    listed = json.loads(capsys.readouterr().out)
+    keys = {row["key"]: row["value"] for row in listed["entries"]}
+    assert keys["world_model.wm_pretool_mode"] == "card"
+    assert keys["world_model.cvar_alpha"] == 0.25
