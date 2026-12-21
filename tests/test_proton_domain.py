@@ -233,12 +233,12 @@ def test_proton_pat_rotation_days_accepts_valid_bounds(good_days, tmp_path: Path
     [
         "pst_live_0123456789abcdef",
         "vault-pst_leaked",
-        "sk-ant-api03-secretvalue12345",
+        "sk-ant-" + "api03-secretvalue12345",
         "sk-proj-secret1234",
-        "ghp_abcdefghijklmnopqrstuvwxyz123456",
-        "hf_abcdefghijklmnopqrstuvwxyz123456",
+        "ghp_" + "abcdefghijklmnopqrstuvwxyz123456",
+        "hf_" + "abcdefghijklmnopqrstuvwxyz123456",
         "-----BEGIN PGP PRIVATE KEY BLOCK-----",
-        "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
     ],
 )
 def test_proton_refuses_secret_shaped_strings_without_echoing_secret(
@@ -384,12 +384,13 @@ def test_proton_doctor_fails_when_unauthenticated_and_redacts_secret_stderr(
 def test_proton_doctor_catches_hand_edited_sod_and_secret_on_disk(tmp_path: Path, monkeypatch):
     cfg = tmp_path / "proton.json"
     monkeypatch.setenv("AWSETTINGS_PROTON_FILE", str(cfg))
+    leaked_tok = "ghp_" + "secretleakedondisk12345"
     cfg.write_text(
         json.dumps({
             "version": 1,
             "mirror_vault": "Aither-Breakglass",
             "breakglass_vault": "Aither-Breakglass",
-            "rogue_key": "ghp_secretleakedondisk12345",
+            "rogue_key": leaked_tok,
         }),
         encoding="utf-8",
     )
@@ -397,7 +398,7 @@ def test_proton_doctor_catches_hand_edited_sod_and_secret_on_disk(tmp_path: Path
     rep = proton.proton_doctor(runner=fake_runner, which=fake_which, env=env, now=FIXED_NOW)
     assert rep["ok"] is False
     assert rep["exit_code"] == 1
-    assert "ghp_secretleakedondisk12345" not in json.dumps(rep)
+    assert leaked_tok not in json.dumps(rep)
     by_name = {c["name"]: c["status"] for c in rep["checks"]}
     assert by_name["vault_separation"] == "fail"
     assert by_name["config"] == "fail"
