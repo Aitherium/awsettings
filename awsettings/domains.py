@@ -1133,11 +1133,13 @@ DISCORD_OPENAW_MIRROR = Domain(
             "live openAW.org knowledge mirroring (platform keys NEVER travel here)",
     synced_keys=frozenset({
         "version", "enabled", "endpoint", "rate_limit", "guilds",
+        "dm_sync_enabled", "dm_user_map", "openaw_inbound_url",
     }),
     secret_keys=frozenset({
         "platform_key", "platform_key_file", "api_key", "apiKey",
         "token", "tokens", "secret", "secrets", "credentials",
         "auth", "bearer_file", "X-Aither-Platform-Key",
+        "bridge_secret", "webhook_url", "webhooks",
     }),
     home_subkeys={},
     union_arrays=(),
@@ -1145,6 +1147,43 @@ DISCORD_OPENAW_MIRROR = Domain(
     deep=True,
     strict_inbound=True,
     locate=discord_openaw_mirror_path,
+    hookable=False,
+)
+
+
+def openaw_path(root: Path | None = None) -> Path:
+    """Resolve ``~/.aither/openaw.json`` (or ``$AWSETTINGS_OPENAW_FILE``)."""
+    return _aither_personal_path("AWSETTINGS_OPENAW_FILE", "openaw.json")
+
+
+OPENAW = Domain(
+    name="openaw",
+    namespace="awopenaw",
+    summary="openAW.org workspace HQ posture synced across awdesk, awcopilot, "
+            "awmobile, and CLI (pinned worlds, tenant->world mapping, Relay/Space/Discord "
+            "sync flags, personal world app assignments; tokens stay home)",
+    synced_keys=frozenset({
+        "version",
+        "origin",
+        "active_world",
+        "pinned_worlds",
+        "tenant_world_map",
+        "sync_spaces",
+        "sync_relay",
+        "sync_discord_dms",
+        "personal_apps",
+    }),
+    secret_keys=frozenset({
+        "token", "tokens", "api_key", "apiKey", "secret", "secrets",
+        "bridge_secret", "webhook_url", "webhooks", "cookie", "session",
+        "credentials", "auth", "bearer_file", "password",
+    }),
+    home_subkeys={},
+    union_arrays=(("pinned_worlds",),),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=openaw_path,
     hookable=False,
 )
 
@@ -1302,6 +1341,7 @@ def builtin_domains() -> dict[str, Domain]:
         "network": NETWORK,
         "privacy": PRIVACY,
         "discord_openaw_mirror": DISCORD_OPENAW_MIRROR,
+        "openaw": OPENAW,
         "microsec": MICROSEC,
         "world_model": WORLD_MODEL,
     }
