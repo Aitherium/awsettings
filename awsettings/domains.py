@@ -1235,6 +1235,51 @@ MICROSEC = Domain(
 )
 
 
+def os_tier_path(root: Path | None = None) -> Path:
+    """Resolve ``~/.aither/os-tier.json`` (or ``$AWSETTINGS_OS_TIER_FILE``)."""
+    from .os_tier import os_tier_config_path
+    return os_tier_config_path(root)
+
+
+OS_TIER = Domain(
+    name="os",
+    namespace="awostier",
+    summary=(
+        "4-Tier OS posture (homeos|aitheros|upriseos|fairies, upward escalation, "
+        "Omni auto-pull, awseal & B2 spend gates; machine-local paths/URLs stay home)"
+    ),
+    synced_keys=frozenset({
+        "version",
+        "tier",
+        "auto_escalate",
+        "auto_pull_omni",
+        "require_awseal",
+        "b2_spend_gate",
+        "escalation_target",
+    }),
+    secret_keys=frozenset({
+        "token",
+        "tokens",
+        "api_key",
+        "apiKey",
+        "secret",
+        "secrets",
+        "password",
+        "private_key",
+        "signing_key",
+        "credentials",
+        "auth",
+    }),
+    home_subkeys={},
+    union_arrays=(),
+    one_way=frozenset(),
+    deep=True,
+    strict_inbound=True,
+    locate=os_tier_path,
+    hookable=False,
+)
+
+
 def world_model_path(root: Path | None = None) -> Path:
     """Resolve ``~/.aither/world-model.json`` (or ``$AWSETTINGS_WORLD_MODEL_FILE``)."""
     from .world_model import world_model_config_path
@@ -1344,6 +1389,7 @@ def builtin_domains() -> dict[str, Domain]:
         "openaw": OPENAW,
         "microsec": MICROSEC,
         "world_model": WORLD_MODEL,
+        "os": OS_TIER,
     }
 
 

@@ -32,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, microsec, network, personal, preset, proton, world_model
+from . import __version__, microsec, network, os_tier, personal, preset, proton, world_model
 from .backends import CouldNotJudgeError as BackendsCouldNotJudgeError
 from .backends import ProbeVerdict as BackendProbeVerdict
 from .backends import discover as discover_backends
@@ -737,8 +737,13 @@ def _is_proton_key(path: str, domain_name: str) -> bool:
     return domain_name == "proton" or p == "proton" or p.startswith("proton.")
 
 
+def _is_os_key(path: str, domain_name: str) -> bool:
+    p = (path or "").strip()
+    return domain_name == "os" or p == "os" or p.startswith("os.")
+
+
 def cmd_list(args) -> int:
-    """List settings keys and effective values (including microsec, world_model & proton)."""
+    """List settings keys and effective values (including microsec, world_model, proton & os)."""
     sync_remote = not getattr(args, "no_remote", False)
     dom = _dom(args)
     rows: list[dict] = []
@@ -767,6 +772,21 @@ def cmd_list(args) -> int:
         if getattr(args, "json", False):
             out = json.dumps(
                 {"entries": rows, "proton": p_meta},
+                indent=2,
+                ensure_ascii=False,
+            )
+            print(out)
+            return 0
+        for row in rows:
+            val_str = json.dumps(row["value"], ensure_ascii=False)
+            print(f"{row['key']} = {val_str}")
+        return 0
+    elif dom.name == "os":
+        os_rows, os_meta = os_tier.list_os_entries(root=_root(args))
+        rows.extend(os_rows)
+        if getattr(args, "json", False):
+            out = json.dumps(
+                {"entries": rows, "os": os_meta},
                 indent=2,
                 ensure_ascii=False,
             )
@@ -846,6 +866,19 @@ def cmd_get(args) -> int:
             return 1
         print(json.dumps(val, indent=2, ensure_ascii=False))
         return 0
+    if _is_os_key(args.path, dom.name):
+        raw_path = (args.path or "").strip()
+        if not raw_path or raw_path == "os":
+            eff, _meta = os_tier.load_os_settings(root=_root(args))
+            print(json.dumps(eff, indent=2, ensure_ascii=False))
+            return 0
+        try:
+            val, _meta = os_tier.get_os_setting(raw_path, root=_root(args))
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        print(json.dumps(val, indent=2, ensure_ascii=False))
+        return 0
     if dom.opaque:
         from .hostfile import cmd_get as opaque_get
         return _opaque(args, dom, opaque_get)
@@ -907,6 +940,19 @@ def cmd_set(args) -> int:
             parsed_val = args.value
         try:
             res = proton.set_proton_setting(args.path, parsed_val, root=_root(args))
+        except ValueError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
+        if not args.quiet:
+            print(f"set {res['key']} = {json.dumps(res['value'])} in {res['path']}")
+        return 0
+    if _is_os_key(args.path, dom.name):
+        try:
+            parsed_val = json.loads(args.value)
+        except json.JSONDecodeError:
+            parsed_val = args.value
+        try:
+            res = os_tier.set_os_setting(args.path, parsed_val, root=_root(args))
         except ValueError as exc:
             print(f"REFUSED: {exc}")
             return 1
