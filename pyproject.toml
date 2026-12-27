@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "awsettings"
-version = "0.3.16"
+version = "0.3.17"
 description = "Your agent's permissions and config, following you to the next machine."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "LicenseRef-MITNC-1.0" }
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
 # httpx is OPTIONAL on purpose: the default backend is a plain file in a folder you
 # already sync, so the brick installs and works with no network stack at all. It is
 # imported inside the http backend only. A brick that needs an account to try is a
@@ -36,7 +37,6 @@ Issues = "https://github.com/Aitherium/awsettings/issues"
 
 [tool.setuptools]
 packages = ["awsettings"]
-license-files = ["LICENSE"]
 
 [tool.ruff]
 line-length = 100
