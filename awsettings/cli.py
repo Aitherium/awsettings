@@ -15,6 +15,7 @@
     awsettings network apply          turn wired NIC power saving off (one UAC / sudo prompt)
     awsettings proton status          Proton Pass / Drive escrow / Lumo settings and live probes
     awsettings proton doctor          Proton Pass / Drive / PAT expiry / SoD health checks
+    awsettings antigravity show       Google Antigravity runtime (awnix|windows) & provider mode
     awsettings --self-test
 
 Exit **0** did the thing · **1** a rule refused it · **2** could not judge — the
@@ -32,7 +33,17 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, microsec, network, os_tier, personal, preset, proton, world_model
+from . import (
+    __version__,
+    antigravity,
+    microsec,
+    network,
+    os_tier,
+    personal,
+    preset,
+    proton,
+    world_model,
+)
 from .backends import CouldNotJudgeError as BackendsCouldNotJudgeError
 from .backends import ProbeVerdict as BackendProbeVerdict
 from .backends import discover as discover_backends
@@ -1405,6 +1416,7 @@ def self_test() -> int:
     problems.extend("network: " + p for p in network.self_test())
     problems.extend("personal: " + p for p in personal.self_test())
     problems.extend("proton: " + p for p in proton.self_test())
+    problems.extend("antigravity: " + p for p in antigravity.self_test())
 
     if problems:
         print("SELF-TEST FAILED:")
@@ -1591,6 +1603,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Proton Pass / Drive escrow / Lumo settings, live status, and doctor checks",
     )
     proton.add_arguments(p)
+    p = sub.add_parser(
+        "antigravity",
+        help="Google Antigravity runtime (awnix|windows) & provider (gemini|fusion|local) mode",
+    )
+    antigravity.add_arguments(p)
     p = sub.add_parser("backends")
     p.add_argument("--json", action="store_true",
                    help="machine-readable roster, for a picker in another surface")
@@ -1646,6 +1663,8 @@ def main(argv: list[str] | None = None) -> int:
             return personal.cmd_personal(args)
         if args.cmd == "proton":
             return proton.cmd_proton(args)
+        if args.cmd == "antigravity":
+            return antigravity.cmd_antigravity(args)
     except UntrustedProfileError as exc:
         # A profile that cannot be proven yours is REFUSED, and the settings
         # are not applied. This is the one failure that must never be quiet.
